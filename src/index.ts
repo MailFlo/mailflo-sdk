@@ -10,6 +10,10 @@ export type {
   ListEmailsOptions,
   ListEmailsResult,
   Pagination,
+  ErrorResponse,
+  Result,
+  Attachment,
+  BatchSendResult,
 } from './types/index.js';
 
 // Errors

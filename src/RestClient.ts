@@ -1,6 +1,7 @@
 import { AuthenticationError } from './errors/AuthenticationError.js';
 import { NetworkError } from './errors/NetworkError.js';
-import type { ApiErrorResponse } from './types/index.js';
+import { MailFloError } from './errors/MailFloError.js';
+import type { ApiErrorResponse, Result } from './types/index.js';
 
 export interface RestClientOptions {
   apiKey: string;
@@ -22,6 +23,9 @@ export class RestClient {
     this.retryAttempts = options.retryAttempts;
   }
 
+  /**
+   * Execute an HTTP request with retries. Returns `{ data, error }` — never throws.
+   */
   async request<T>(
     method: string,
     path: string,
@@ -29,6 +33,43 @@ export class RestClient {
       body?: unknown;
       query?: Record<string, string | number | undefined>;
     } = {}
+  ): Promise<Result<T>> {
+    try {
+      const data = await this._executeWithRetry<T>(method, path, options);
+      return { data, error: null };
+    } catch (err) {
+      const error = err instanceof MailFloError
+        ? {
+            name: err.name,
+            message: err.message,
+            statusCode: err instanceof NetworkError ? err.statusCode : undefined,
+          }
+        : {
+            name: 'UnknownError',
+            message: err instanceof Error ? err.message : String(err),
+          };
+      return { data: null, error };
+    }
+  }
+
+  get<T>(path: string, query?: Record<string, string | number | undefined>): Promise<Result<T>> {
+    return this.request<T>('GET', path, { query });
+  }
+
+  post<T>(path: string, body?: unknown): Promise<Result<T>> {
+    return this.request<T>('POST', path, { body });
+  }
+
+  /**
+   * Internal retry loop — throws on failure so the retry logic can work.
+   */
+  private async _executeWithRetry<T>(
+    method: string,
+    path: string,
+    options: {
+      body?: unknown;
+      query?: Record<string, string | number | undefined>;
+    }
   ): Promise<T> {
     const url = this.buildUrl(path, options.query);
     let lastError: Error | undefined;
@@ -69,14 +110,6 @@ export class RestClient {
     }
 
     throw lastError;
-  }
-
-  get<T>(path: string, query?: Record<string, string | number | undefined>): Promise<T> {
-    return this.request<T>('GET', path, { query });
-  }
-
-  post<T>(path: string, body?: unknown): Promise<T> {
-    return this.request<T>('POST', path, { body });
   }
 
   private buildUrl(path: string, query?: Record<string, string | number | undefined>): string {

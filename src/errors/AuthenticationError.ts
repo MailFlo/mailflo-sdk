@@ -9,8 +9,11 @@ export class AuthenticationError extends MailFloError {
     this.name = 'AuthenticationError';
   }
 
-  static invalidKey(): AuthenticationError {
-    return new AuthenticationError('Invalid API key', 'INVALID_API_KEY');
+  static invalidKey(message?: string): AuthenticationError {
+    return new AuthenticationError(
+      message ?? 'Invalid API key. Keys must start with mf_live_ or mf_test_',
+      'INVALID_API_KEY'
+    );
   }
 
   static missingKey(): AuthenticationError {

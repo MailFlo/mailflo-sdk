@@ -1,6 +1,6 @@
 {
   "name": "@mailflodev/sdk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Official TypeScript SDK for MailFlo email sending service",
   "author": "MailFlo",
   "license": "MIT",
@@ -25,14 +25,20 @@
     "README.md",
     "LICENSE"
   ],
+  "sideEffects": false,
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
     "lint": "eslint src",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "release": "./scripts/release.sh",
+    "release:patch": "./scripts/release.sh patch",
+    "release:minor": "./scripts/release.sh minor",
+    "release:major": "./scripts/release.sh major"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
@@ -49,9 +55,20 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/MarkoVcode/mailflo-sdk.git"
+    "url": "https://github.com/MailFlo/mailflo-sdk.git"
   },
   "homepage": "https://mailflo.dev",
+  "bugs": {
+    "url": "https://github.com/MailFlo/mailflo-sdk/issues"
+  },
+  "peerDependencies": {
+    "@react-email/render": ">=1.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@react-email/render": {
+      "optional": true
+    }
+  },
   "engines": {
     "node": ">=18.0.0"
   }

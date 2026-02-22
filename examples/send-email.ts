@@ -1,14 +1,13 @@
 import { MailFlo } from '@mailflodev/sdk';
 
-const mailflo = new MailFlo({
-  apiKey: process.env.MAILFLO_API_KEY!,
-  // baseUrl: 'http://localhost:3000', // for local testing
-  baseUrl: 'https://console-mailflo-dev.vercel.app',
-});
+// String constructor (Resend-compatible)
+const mailflo = new MailFlo(process.env.MAILFLO_API_KEY!);
+
+// Or: new MailFlo({ apiKey: process.env.MAILFLO_API_KEY! })
 
 async function main() {
   // Send an email
-  const { id } = await mailflo.emails.send({
+  const { data, error } = await mailflo.emails.send({
     from: 'hello@yourdomain.com',
     to: 'recipient@example.com',
     subject: 'Test from MailFlo SDK',
@@ -16,16 +15,29 @@ async function main() {
     text: 'Hello! This is a test email sent via the MailFlo SDK.',
   });
 
-  console.log('Email sent:', id);
+  if (error) {
+    console.error('Failed to send:', error.message);
+    return;
+  }
+
+  console.log('Email sent:', data.id);
 
   // Get email status
-  const email = await mailflo.emails.get(id);
+  const { data: email, error: getError } = await mailflo.emails.get(data.id);
+  if (getError) {
+    console.error('Failed to get email:', getError.message);
+    return;
+  }
   console.log('Status:', email.status);
 
   // List recent emails
-  const { data, pagination } = await mailflo.emails.list({ page: 1, pageSize: 10 });
-  console.log(`Showing ${data.length} of ${pagination.total} emails`);
-  for (const e of data) {
+  const { data: list, error: listError } = await mailflo.emails.list({ page: 1, pageSize: 10 });
+  if (listError) {
+    console.error('Failed to list:', listError.message);
+    return;
+  }
+  console.log(`Showing ${list.data.length} of ${list.pagination.total} emails`);
+  for (const e of list.data) {
     console.log(`  ${e.id} → ${e.toEmail} [${e.status}]`);
   }
 }

@@ -13,6 +13,35 @@ export interface MailFloOptions {
   retryAttempts?: number;
 }
 
+/** Error response returned in Result when an operation fails */
+export interface ErrorResponse {
+  name: string;
+  message: string;
+  statusCode?: number;
+}
+
+/** Discriminated union for API responses — never throws */
+export type Result<T> =
+  | { data: T; error: null }
+  | { data: null; error: ErrorResponse };
+
+/** File attachment */
+export interface Attachment {
+  /** Filename shown to recipient */
+  filename: string;
+  /** File content as base64 string or Buffer */
+  content?: string | Buffer;
+  /** URL path to file */
+  path?: string;
+  /** MIME type */
+  content_type?: string;
+}
+
+/** Result of a batch send operation */
+export interface BatchSendResult {
+  data: Array<{ id: string }>;
+}
+
 /** Email sending parameters */
 export interface SendEmailParams {
   /** Sender email or "Name <email>" format */
@@ -44,6 +73,15 @@ export interface SendEmailParams {
 
   /** Tags for tracking */
   tags?: Array<{ name: string; value: string }>;
+
+  /** File attachments */
+  attachments?: Attachment[];
+
+  /** Schedule delivery at a future time (ISO 8601 datetime string) */
+  scheduledAt?: string;
+
+  /** React Email component — requires @react-email/render as peer dependency */
+  react?: any;
 }
 
 /** Result of sending an email */
