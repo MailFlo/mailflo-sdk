@@ -149,3 +149,112 @@ export interface ApiErrorResponse {
   error: string;
   code?: string;
 }
+
+// ============================================================================
+// Inbound email
+// ============================================================================
+
+/** An attachment on a received email. Metadata only; bytes are not delivered. */
+export interface InboundAttachment {
+  filename: string;
+  mimeType: string;
+  size: number;
+}
+
+/**
+ * A received email.
+ *
+ * This is exactly the body MailFlo POSTs to your inbound webhook, plus the
+ * delivery-bookkeeping fields (`spamScore`, `webhookDelivered`,
+ * `webhookDeliveredAt`) that only the API can know. That parity is deliberate:
+ * a webhook body and a record fetched after a missed delivery can go through
+ * the same handler.
+ */
+export interface InboundEmail {
+  /** MailFlo's id for this message. */
+  id: string;
+
+  /** The RFC 5322 Message-ID from the sender, if present. */
+  message_id: string | null;
+
+  /** Formatted sender, e.g. `Ada <ada@example.com>`. */
+  from: string;
+  from_email: string;
+  from_name: string | null;
+
+  /** The recipient this message was delivered to. */
+  to: string;
+  cc: string[];
+
+  subject: string | null;
+  text: string | null;
+  html: string | null;
+
+  headers: Record<string, string>;
+  attachments: InboundAttachment[];
+
+  /** ISO 8601. */
+  received_at: string;
+
+  /** Present on API responses, absent from webhook bodies. */
+  spam_score?: number | null;
+  webhook_delivered?: boolean;
+  webhook_delivered_at?: string | null;
+}
+
+/** The webhook body: an InboundEmail without the delivery bookkeeping. */
+export type InboundWebhookPayload = Omit<
+  InboundEmail,
+  'spam_score' | 'webhook_delivered' | 'webhook_delivered_at'
+>;
+
+/** Options for listing inbound emails. */
+export interface ListInboundOptions {
+  /** How many to return (default: 25, max: 100). */
+  limit?: number;
+
+  /**
+   * Start a backfill: return messages received strictly after this instant.
+   * ISO 8601. Mutually exclusive with `cursor`.
+   */
+  since?: string;
+
+  /**
+   * Continue a backfill from a previous `next_cursor`. Mutually exclusive with
+   * `since`.
+   */
+  cursor?: string;
+}
+
+/**
+ * Keyset pagination.
+ *
+ * The cursor anchors to the last row returned rather than an offset, so a scan
+ * never skips or repeats a message when new mail arrives behind it.
+ */
+export interface CursorPagination {
+  limit: number;
+  has_more: boolean;
+  /** Pass to the next `list()` call. `null` once the scan is exhausted. */
+  next_cursor: string | null;
+}
+
+export interface ListInboundResult {
+  data: InboundEmail[];
+  pagination: CursorPagination;
+}
+
+/** Arguments to {@link verifyInboundWebhook}. */
+export interface VerifyWebhookOptions {
+  /** The exact request body, as a string. Do not re-serialize a parsed object. */
+  payload: string;
+
+  /** The `X-MailFlo-Signature` header value. */
+  signature: string;
+
+  /** The project's signing secret (`whsec_...`), from Project Settings. */
+  secret: string;
+
+  /** Max clock skew in seconds (default: 300). */
+  toleranceSeconds?: number;
+}

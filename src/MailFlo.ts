@@ -7,6 +7,9 @@ import type {
   Email,
   ListEmailsOptions,
   ListEmailsResult,
+  InboundEmail,
+  ListInboundOptions,
+  ListInboundResult,
   Result,
   BatchSendResult,
 } from './types/index.js';
@@ -45,6 +48,9 @@ export class MailFlo {
   /** Batch email operations */
   readonly batch: BatchApi;
 
+  /** Received (inbound) email operations */
+  readonly inbound: InboundApi;
+
   constructor(keyOrOptions: string | MailFloOptions) {
     const options: MailFloOptions =
       typeof keyOrOptions === 'string'
@@ -68,6 +74,7 @@ export class MailFlo {
 
     this.emails = new EmailsApi(this.client);
     this.batch = new BatchApi(this.client);
+    this.inbound = new InboundApi(this.client);
   }
 }
 
@@ -201,5 +208,66 @@ class BatchApi {
     }));
 
     return this.client.post<BatchSendResult>('/api/v1/emails/batch', emails);
+  }
+}
+
+class InboundApi {
+  constructor(private readonly client: RestClient) {}
+
+  /**
+   * List received emails, oldest first.
+   *
+   * Your webhook is the primary way to receive mail. This exists to reconcile
+   * after a delivery you missed — an endpoint that was down, a deploy, a bug.
+   *
+   * Paging is keyset, not offset: the cursor anchors to the last message
+   * returned, so a scan never skips or repeats one when new mail arrives behind
+   * it. Walk the whole backlog by following `next_cursor` until it is `null`.
+   *
+   * @example
+   * ```typescript
+   * // Everything received since your last successful sync
+   * let cursor: string | null | undefined;
+   * const since = lastSyncedAt.toISOString();
+   *
+   * do {
+   *   const { data, error } = await mailflo.inbound.list(
+   *     cursor ? { cursor } : { since }
+   *   );
+   *   if (error) throw new Error(error.message);
+   *
+   *   for (const email of data.data) await handle(email);
+   *   cursor = data.pagination.next_cursor;
+   * } while (cursor);
+   * ```
+   */
+  async list(options: ListInboundOptions = {}): Promise<Result<ListInboundResult>> {
+    if (options.since && options.cursor) {
+      return {
+        data: null,
+        error: {
+          name: 'ValidationError',
+          message: 'Provide either since or cursor, not both',
+        },
+      };
+    }
+
+    return this.client.get<ListInboundResult>('/api/v1/inbound', {
+      limit: options.limit,
+      since: options.since,
+      cursor: options.cursor,
+    });
+  }
+
+  /**
+   * Get a received email by ID.
+   *
+   * @example
+   * ```typescript
+   * const { data, error } = await mailflo.inbound.get('inbound-id-here');
+   * ```
+   */
+  async get(id: string): Promise<Result<InboundEmail>> {
+    return this.client.get<InboundEmail>(`/api/v1/inbound/${id}`);
   }
 }

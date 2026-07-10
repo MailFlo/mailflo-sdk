@@ -4,8 +4,9 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6+-blue.svg)](https://www.typescriptlang.org/)
 
-Official TypeScript SDK for [MailFlo](https://mailflo.dev) — transactional email sending service.
+Official TypeScript SDK for [MailFlo](https://mailflo.dev) — transactional email sending and receiving.
 
+- Send, receive, and verify inbound webhooks
 - Zero runtime dependencies
 - Dual CJS/ESM builds
 - Full TypeScript support
@@ -113,6 +114,167 @@ if (data) {
     console.log('Sent:', email.id);
   }
 }
+```
+
+### `inbound.list(options?)`
+
+List received emails, oldest first. Returns `Result<ListInboundResult>`.
+
+Your webhook is the primary way to receive mail. This exists to reconcile after
+a delivery you missed — an endpoint that was down, a deploy, a bug.
+
+Paging is **keyset**, not offset: the cursor anchors to the last message
+returned, so a scan never skips or repeats one when new mail arrives behind it.
+
+```typescript
+const { data, error } = await mailflo.inbound.list({ limit: 25 });
+
+if (data) {
+  console.log(data.data);       // InboundEmail[]
+  console.log(data.pagination); // { limit, has_more, next_cursor }
+}
+```
+
+| Option | Type | Description |
+|---|---|---|
+| `limit` | `number` | How many to return. Default `25`, max `100`. |
+| `since` | `string` | ISO 8601. Start a backfill: messages received strictly after this instant. |
+| `cursor` | `string` | Continue a backfill from a previous `next_cursor`. |
+
+`since` and `cursor` are mutually exclusive — they express different starting
+points, and silently preferring one would make a backfill skip messages.
+
+**Walking the whole backlog:**
+
+```typescript
+let cursor: string | null | undefined;
+const since = lastSyncedAt.toISOString();
+
+do {
+  const { data, error } = await mailflo.inbound.list(cursor ? { cursor } : { since });
+  if (error) throw new Error(error.message);
+
+  for (const email of data.data) {
+    await handle(email);
+  }
+  cursor = data.pagination.next_cursor;
+} while (cursor);
+```
+
+### `inbound.get(id)`
+
+Get a received email by ID. Returns `Result<InboundEmail>`.
+
+```typescript
+const { data, error } = await mailflo.inbound.get('inbound-id-here');
+```
+
+## Receiving Email
+
+Point your domain's MX record at MailFlo (see the DNS page in your project), set
+an **Inbound Webhook URL** in project settings, and MailFlo will POST each
+received message to it.
+
+The webhook body is exactly what `inbound.get()` returns, minus the delivery
+bookkeeping — so a pushed message and one you backfilled can go through the same
+handler.
+
+```json
+{
+  "id": "inb_...",
+  "message_id": "<abc@example.com>",
+  "from": "Ada <ada@example.com>",
+  "from_email": "ada@example.com",
+  "from_name": "Ada",
+  "to": "support@yourdomain.com",
+  "cc": [],
+  "subject": "Hello",
+  "text": "hi there",
+  "html": "<p>hi there</p>",
+  "headers": { "message-id": "<abc@example.com>" },
+  "attachments": [{ "filename": "receipt.pdf", "mimeType": "application/pdf", "size": 8421 }],
+  "received_at": "2026-07-10T09:14:22.000Z"
+}
+```
+
+Delivery is retried with backoff and eventually dead-lettered. Anything you miss
+is still available from `inbound.list({ since })`.
+
+### Verifying webhook signatures
+
+**Anyone who learns your webhook URL can POST to it.** Verify every request
+before trusting its contents.
+
+Each delivery carries an `X-MailFlo-Signature` header:
+
+```
+X-MailFlo-Signature: t=1752148800,v1=<hex hmac-sha256>
+```
+
+The HMAC covers `${t}.${rawBody}`. Copy the **Signing Secret** from your project
+settings and verify with `verifyInboundWebhook`:
+
+```typescript
+import { verifyInboundWebhook } from '@mailflodev/sdk';
+
+export async function POST(request: Request) {
+  // The raw body. Do NOT parse and re-serialize it — the signature covers
+  // exact bytes, and key order and escaping are not preserved.
+  const payload = await request.text();
+  const signature = request.headers.get('X-MailFlo-Signature') ?? '';
+
+  const valid = await verifyInboundWebhook({
+    payload,
+    signature,
+    secret: process.env.MAILFLO_WEBHOOK_SECRET!,
+  });
+
+  if (!valid) {
+    return new Response('Invalid signature', { status: 400 });
+  }
+
+  const email = JSON.parse(payload);
+  console.log('Received mail from', email.from_email);
+
+  return new Response('ok');
+}
+```
+
+`verifyInboundWebhook` never throws — a malformed header just returns `false`.
+It uses WebCrypto, so it runs unchanged on Node 18+, Vercel Edge, Cloudflare
+Workers, Deno and Bun.
+
+| Option | Type | Description |
+|---|---|---|
+| `payload` | `string` | The raw request body. |
+| `signature` | `string` | The `X-MailFlo-Signature` header value. |
+| `secret` | `string` | The project's signing secret (`whsec_...`). |
+| `toleranceSeconds` | `number` | Max clock skew. Default `300`. |
+
+The timestamp is signed alongside the body and checked against the tolerance
+window, so a captured request cannot be replayed later.
+
+Express, rather than Web standard `Request`:
+
+```typescript
+import express from 'express';
+import { verifyInboundWebhook } from '@mailflodev/sdk';
+
+const app = express();
+
+// `express.raw` preserves the exact bytes; `express.json` would not.
+app.post('/inbound', express.raw({ type: 'application/json' }), async (req, res) => {
+  const valid = await verifyInboundWebhook({
+    payload: req.body.toString('utf8'),
+    signature: req.header('X-MailFlo-Signature') ?? '',
+    secret: process.env.MAILFLO_WEBHOOK_SECRET!,
+  });
+
+  if (!valid) return res.status(400).send('Invalid signature');
+
+  const email = JSON.parse(req.body.toString('utf8'));
+  res.send('ok');
+});
 ```
 
 ## React Email

@@ -1,4 +1,5 @@
 export { MailFlo } from './MailFlo.js';
+export { verifyInboundWebhook } from './webhooks.js';
 
 // Types
 export type {
@@ -14,6 +15,13 @@ export type {
   Result,
   Attachment,
   BatchSendResult,
+  InboundEmail,
+  InboundAttachment,
+  InboundWebhookPayload,
+  ListInboundOptions,
+  ListInboundResult,
+  CursorPagination,
+  VerifyWebhookOptions,
 } from './types/index.js';
 
 // Errors

@@ -1,7 +1,7 @@
 {
   "name": "@mailflodev/sdk",
   "version": "0.2.0",
-  "description": "Official TypeScript SDK for MailFlo email sending service",
+  "description": "Official TypeScript SDK for MailFlo \u2014 send and receive transactional email",
   "author": "MailFlo",
   "license": "MIT",
   "type": "module",
@@ -48,11 +48,13 @@
     "vitest": "^2.0.0"
   },
   "keywords": [
-    "mailflo",
     "email",
-    "transactional-email",
+    "inbound-email",
+    "mailflo",
+    "sdk",
     "ses",
-    "sdk"
+    "transactional-email",
+    "webhooks"
   ],
   "repository": {
     "type": "git",
