@@ -81,7 +81,7 @@ export interface SendEmailParams {
   scheduledAt?: string;
 
   /** React Email component — requires @react-email/render as peer dependency */
-  react?: any;
+  react?: unknown;
 }
 
 /** Result of sending an email */
