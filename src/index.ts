@@ -22,6 +22,9 @@ export type {
   ListInboundResult,
   CursorPagination,
   VerifyWebhookOptions,
+  InboundStreamEvent,
+  InboundStreamOptions,
+  InboundStreamConnection,
 } from './types/index.js';
 
 // Errors

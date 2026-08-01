@@ -258,3 +258,72 @@ export interface VerifyWebhookOptions {
   /** Max clock skew in seconds (default: 300). */
   toleranceSeconds?: number;
 }
+
+// ============================================================================
+// Inbound realtime stream
+// ============================================================================
+
+/**
+ * Pushed the moment mail arrives. Deliberately thin — no body — so a customer
+ * with no public endpoint for a webhook gets a low-latency nudge and fetches
+ * the full message with `inbound.get(id)` over the same connection they
+ * already trust: the API key.
+ */
+export interface InboundStreamEvent {
+  type: 'inbound.email.received';
+  /** Pass to `inbound.get(id)` to fetch the full message. */
+  id: string;
+  project_id: string;
+  to: string;
+  from_email: string;
+  subject: string | null;
+  /** ISO 8601. */
+  received_at: string;
+}
+
+/** Options for {@link InboundApi.stream}. */
+export interface InboundStreamOptions {
+  /**
+   * The `wss://` URL for your project's realtime stream. This is not derived
+   * from `baseUrl` — it is served from different infrastructure than the REST
+   * API. Get it from MailFlo support or your project dashboard.
+   */
+  url: string;
+
+  /** Called for every pushed event. */
+  onMessage: (event: InboundStreamEvent) => void;
+
+  /**
+   * Called once the connection is open. `reconnect` is `true` when this is a
+   * reconnect, not the first connection — a good signal to call
+   * `inbound.list({ since: lastReceivedAt })` and catch up on anything missed
+   * while disconnected, since delivery over this stream is best-effort.
+   */
+  onOpen?: (info: { reconnect: boolean }) => void;
+
+  /**
+   * Called on any connection problem: a failed handshake, a socket error, or
+   * a message that didn't parse. Never fatal by itself — reconnection (if
+   * enabled) proceeds independently.
+   */
+  onError?: (error: Error) => void;
+
+  /** Called whenever the underlying socket closes, before any reconnect. */
+  onClose?: (code: number, reason: string) => void;
+
+  /**
+   * Reconnect automatically, with exponential backoff, when the connection
+   * drops. A permanent failure (invalid API key, inbound not enabled for the
+   * project) is not retried regardless of this setting. Default `true`.
+   */
+  reconnect?: boolean;
+
+  /** Cap on the backoff delay between reconnect attempts, ms. Default `30000`. */
+  maxReconnectDelayMs?: number;
+}
+
+/** Handle returned by {@link InboundApi.stream}. */
+export interface InboundStreamConnection {
+  /** Stop listening and close the underlying WebSocket. Does not reconnect. */
+  close(): void;
+}

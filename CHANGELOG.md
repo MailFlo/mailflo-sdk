@@ -5,6 +5,37 @@ All notable changes to `@mailflodev/sdk` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-07-31
+
+### Added
+
+- **Realtime inbound stream.** `mailflo.inbound.stream({ url, onMessage, ... })`
+  opens a WebSocket to MailFlo's realtime push endpoint, for services with no
+  public endpoint to receive a webhook (behind NAT, on-prem, outbound-only).
+  Pushes a thin `{ id, ... }` notification the moment mail arrives; fetch the
+  full message with the existing `inbound.get(id)`. Reconnects automatically
+  with exponential backoff (capped, resets on a successful open); a permanent
+  failure — invalid/revoked API key (401) or inbound not enabled for the
+  project (403) — is never retried. Returns an `InboundStreamConnection` with
+  `close()`.
+- Types: `InboundStreamEvent`, `InboundStreamOptions`, `InboundStreamConnection`.
+- `examples/receive-stream.ts` — a runnable listener that also demonstrates
+  the recommended catch-up-on-reconnect pattern via `inbound.list({ since })`.
+
+### Notes
+
+- Node.js only, for now: authentication is a `Bearer` header on the WebSocket
+  handshake, which the WHATWG `WebSocket` used by browsers and Deno cannot
+  set. Requires the optional `ws` peer dependency (`npm install ws`); like
+  `@react-email/render`, it's loaded dynamically and never bundled, so every
+  other export keeps working on every runtime this package supports whether
+  or not `ws` is installed.
+- Delivery over the stream is explicitly best-effort. `inbound.list({ since })`
+  remains the durable path — the same posture as the existing webhook.
+- No breaking changes. Existing `emails.*`, `batch.*`, `inbound.list`,
+  `inbound.get`, and `verifyInboundWebhook` usage is unaffected — all 64
+  pre-existing tests pass unchanged.
+
 ## [0.3.0] - 2026-07-12
 
 ### Added

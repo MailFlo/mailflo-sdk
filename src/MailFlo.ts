@@ -1,5 +1,6 @@
 import { RestClient } from './RestClient.js';
 import { AuthenticationError } from './errors/AuthenticationError.js';
+import { connectInboundStream } from './inboundStream.js';
 import type {
   MailFloOptions,
   SendEmailParams,
@@ -10,6 +11,8 @@ import type {
   InboundEmail,
   ListInboundOptions,
   ListInboundResult,
+  InboundStreamOptions,
+  InboundStreamConnection,
   Result,
   BatchSendResult,
 } from './types/index.js';
@@ -74,7 +77,7 @@ export class MailFlo {
 
     this.emails = new EmailsApi(this.client);
     this.batch = new BatchApi(this.client);
-    this.inbound = new InboundApi(this.client);
+    this.inbound = new InboundApi(this.client, options.apiKey);
   }
 }
 
@@ -212,7 +215,10 @@ class BatchApi {
 }
 
 class InboundApi {
-  constructor(private readonly client: RestClient) {}
+  constructor(
+    private readonly client: RestClient,
+    private readonly apiKey: string
+  ) {}
 
   /**
    * List received emails, oldest first.
@@ -269,5 +275,36 @@ class InboundApi {
    */
   async get(id: string): Promise<Result<InboundEmail>> {
     return this.client.get<InboundEmail>(`/api/v1/inbound/${id}`);
+  }
+
+  /**
+   * Realtime push for services with no public endpoint to receive a webhook.
+   * MailFlo pushes a thin `{ id, ... }` notification the moment mail arrives;
+   * fetch the full message with `inbound.get(id)`.
+   *
+   * Node.js only for now — see the `url` option. Requires the optional `ws`
+   * peer dependency (`npm install ws`).
+   *
+   * Delivery is best-effort. Reconnects automatically with backoff by
+   * default; call `inbound.list({ since })` in `onOpen` to catch up on
+   * anything missed while disconnected.
+   *
+   * @example
+   * ```typescript
+   * const connection = mailflo.inbound.stream({
+   *   url: streamUrl, // from MailFlo support or your dashboard
+   *   onMessage: async (event) => {
+   *     const { data, error } = await mailflo.inbound.get(event.id);
+   *     if (data) await handle(data);
+   *   },
+   *   onError: (error) => console.error(error),
+   * });
+   *
+   * // Later:
+   * connection.close();
+   * ```
+   */
+  stream(options: InboundStreamOptions): InboundStreamConnection {
+    return connectInboundStream(this.apiKey, options);
   }
 }

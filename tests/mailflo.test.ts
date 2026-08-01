@@ -39,4 +39,12 @@ describe('MailFlo constructor', () => {
     expect(mailflo.batch).toBeDefined();
     expect(typeof mailflo.batch.send).toBe('function');
   });
+
+  it('has inbound namespace', () => {
+    const mailflo = new MailFlo('mf_test_abc123');
+    expect(mailflo.inbound).toBeDefined();
+    expect(typeof mailflo.inbound.list).toBe('function');
+    expect(typeof mailflo.inbound.get).toBe('function');
+    expect(typeof mailflo.inbound.stream).toBe('function');
+  });
 });

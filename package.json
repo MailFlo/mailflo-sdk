@@ -1,7 +1,7 @@
 {
   "name": "@mailflodev/sdk",
-  "version": "0.3.0",
-  "description": "Official TypeScript SDK for MailFlo \u2014 send and receive transactional email",
+  "version": "0.4.0",
+  "description": "Official TypeScript SDK for MailFlo — send and receive transactional email",
   "author": "MailFlo",
   "license": "MIT",
   "type": "module",
@@ -43,6 +43,7 @@
   "devDependencies": {
     "@eslint/js": "^9.18.0",
     "@types/node": "^22.0.0",
+    "@types/ws": "^8.5.0",
     "@vitest/coverage-v8": "^2.1.9",
     "eslint": "^9.18.0",
     "tsup": "^8.3.0",
@@ -57,7 +58,9 @@
     "sdk",
     "ses",
     "transactional-email",
-    "webhooks"
+    "webhooks",
+    "realtime",
+    "websocket"
   ],
   "repository": {
     "type": "git",
@@ -68,10 +71,14 @@
     "url": "https://github.com/MailFlo/mailflo-sdk/issues"
   },
   "peerDependencies": {
-    "@react-email/render": ">=1.0.0"
+    "@react-email/render": ">=1.0.0",
+    "ws": ">=8.0.0"
   },
   "peerDependenciesMeta": {
     "@react-email/render": {
+      "optional": true
+    },
+    "ws": {
       "optional": true
     }
   },

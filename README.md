@@ -7,6 +7,7 @@
 Official TypeScript SDK for [MailFlo](https://mailflo.dev) — transactional email sending and receiving.
 
 - Send, receive, and verify inbound webhooks
+- Realtime inbound stream (WebSocket) for services with no public endpoint
 - Zero runtime dependencies
 - Dual CJS/ESM builds
 - Full TypeScript support
@@ -169,6 +170,35 @@ Get a received email by ID. Returns `Result<InboundEmail>`.
 const { data, error } = await mailflo.inbound.get('inbound-id-here');
 ```
 
+### `inbound.stream(options)`
+
+Realtime push for services with no public endpoint to receive a webhook.
+Returns an `InboundStreamConnection` immediately; see [Realtime Inbound
+Stream](#realtime-inbound-stream) below for the full picture.
+
+```typescript
+const connection = mailflo.inbound.stream({
+  url: streamUrl, // from MailFlo support or your dashboard
+  onMessage: async (event) => {
+    const { data } = await mailflo.inbound.get(event.id);
+    if (data) await handle(data);
+  },
+});
+
+// Later:
+connection.close();
+```
+
+| Option | Type | Description |
+|---|---|---|
+| `url` | `string` | The `wss://` URL for your project's stream. Not derived from `baseUrl` — different infrastructure than the REST API. |
+| `onMessage` | `(event: InboundStreamEvent) => void` | Called for every pushed event. Required. |
+| `onOpen` | `(info: { reconnect: boolean }) => void` | Called once open. `reconnect: true` means this wasn't the first connection. |
+| `onError` | `(error: Error) => void` | Called on any connection problem. Not fatal by itself. |
+| `onClose` | `(code: number, reason: string) => void` | Called whenever the socket closes, before any reconnect. |
+| `reconnect` | `boolean` | Reconnect with backoff when the connection drops. Default `true`. |
+| `maxReconnectDelayMs` | `number` | Cap on backoff between reconnect attempts. Default `30000`. |
+
 ## Receiving Email
 
 Point your domain's MX record at MailFlo (see the DNS page in your project), set
@@ -275,6 +305,72 @@ app.post('/inbound', express.raw({ type: 'application/json' }), async (req, res)
   const email = JSON.parse(req.body.toString('utf8'));
   res.send('ok');
 });
+```
+
+## Realtime Inbound Stream
+
+A webhook needs a public endpoint. Some services don't have one — behind NAT,
+on-prem, no inbound port open — even though they're online and can make
+outbound connections all day. `inbound.stream()` is for those: MailFlo pushes
+a thin `{ id, ... }` notification over a WebSocket the moment mail arrives,
+and you fetch the full message with `inbound.get(id)` over the same API key
+you already trust.
+
+```typescript
+const connection = mailflo.inbound.stream({
+  url: streamUrl, // from MailFlo support or your dashboard
+  onMessage: async (event) => {
+    const { data, error } = await mailflo.inbound.get(event.id);
+    if (data) await handle(data);
+  },
+  onOpen: ({ reconnect }) => {
+    if (reconnect) {
+      // The stream is best-effort — catch up on anything missed while
+      // disconnected. inbound.list is durable; the stream is not.
+    }
+  },
+  onError: (error) => console.error(error),
+});
+
+// Later:
+connection.close();
+```
+
+**This is Node.js only, for now.** Authentication is a `Bearer` header on the
+WebSocket handshake — the WHATWG `WebSocket` used by browsers and Deno has no
+way to set custom headers on the handshake, by spec. This uses the optional
+`ws` peer dependency, which can:
+
+```bash
+npm install ws
+```
+
+If `ws` isn't installed, `onError` receives a clear message telling you to
+install it — `inbound.stream()` never throws for this, since the failure
+happens asynchronously after the call returns.
+
+**Delivery is best-effort.** A dropped connection can lose a notification in
+flight. `inbound.list({ since })` is the durable path — exactly the same
+backfill pattern as [recovering a missed webhook](#receiving-email). Call it
+in `onOpen` whenever `reconnect` is `true`.
+
+**Reconnection** is automatic by default, with exponential backoff capped at
+`maxReconnectDelayMs` (default 30s), and resets once a connection opens
+successfully. A permanent failure — an invalid or revoked API key (401), or a
+project that doesn't have inbound enabled (403) — is never retried, regardless
+of the `reconnect` option: retrying changes nothing until you fix the actual
+problem. `onError` fires in every case so you can tell the two apart.
+
+```typescript
+export interface InboundStreamEvent {
+  type: 'inbound.email.received';
+  id: string;         // pass to inbound.get(id)
+  project_id: string;
+  to: string;
+  from_email: string;
+  subject: string | null;
+  received_at: string; // ISO 8601
+}
 ```
 
 ## React Email
