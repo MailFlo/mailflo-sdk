@@ -12,8 +12,10 @@ import type { VerifyWebhookOptions } from './types/index.js';
  * captured body cannot be replayed by moving `t` forward, and it is checked
  * against a tolerance window so a captured request cannot be replayed later.
  *
- * Uses WebCrypto rather than `node:crypto`, so it runs unchanged on Node 18+,
- * Vercel Edge, Cloudflare Workers, Deno and Bun.
+ * Uses WebCrypto rather than `node:crypto`, so it runs unchanged on Node 20+,
+ * Vercel Edge, Cloudflare Workers, Deno and Bun. (Not Node 18: its global
+ * `crypto` is only available behind `--experimental-global-webcrypto`, and
+ * the unflagged global didn't land until Node 19.)
  */
 
 const DEFAULT_TOLERANCE_SECONDS = 300;

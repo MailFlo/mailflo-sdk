@@ -271,7 +271,7 @@ export async function POST(request: Request) {
 ```
 
 `verifyInboundWebhook` never throws — a malformed header just returns `false`.
-It uses WebCrypto, so it runs unchanged on Node 18+, Vercel Edge, Cloudflare
+It uses WebCrypto, so it runs unchanged on Node 20+, Vercel Edge, Cloudflare
 Workers, Deno and Bun.
 
 | Option | Type | Description |

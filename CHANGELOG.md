@@ -22,6 +22,17 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `examples/receive-stream.ts` — a runnable listener that also demonstrates
   the recommended catch-up-on-reconnect pattern via `inbound.list({ since })`.
 
+### Fixed
+
+- **Dropped Node 18 from `engines` and CI (now `>=20.0.0`).** `verifyInboundWebhook`
+  uses the global `crypto` (WebCrypto) rather than `node:crypto`, so the same
+  code runs unchanged on Vercel Edge, Cloudflare Workers, Deno and Bun. Node 18
+  never exposes that global without `--experimental-global-webcrypto` — it was
+  only ever added unflagged in Node 19 — so `engines: ">=18.0.0"` was a promise
+  this package could not keep, and every Node 18 CI run had been failing on
+  `webhooks.test.ts` since inbound webhook verification shipped in 0.3.0. If
+  you're on Node 18: upgrade, or run with `--experimental-global-webcrypto`.
+
 ### Notes
 
 - Node.js only, for now: authentication is a `Bearer` header on the WebSocket
